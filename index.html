@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f8f2e9">
+<meta name="description" content="Ömer Faruk ve Sümeyye Gül'ün nişanından fotoğraf ve videolarınızı bizimle paylaşın.">
+<title>Ömer Faruk & Sümeyye Gül | Nişan Anıları</title>
+<style>
+:root { --plum:#632d3a; --plum2:#842f4c; --ink:#3d292b; --beige:#f8f2e9; --champagne:#e8d7c4; --line:#decfc1; --white:#fffdfb; --muted:#8b7575; }
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { background:radial-gradient(ellipse at 10% 0%,#fffaf3 0%,transparent 45%),radial-gradient(ellipse at 80% 100%,#efdfe1 0%,transparent 52%), var(--beige); margin:0; color:var(--ink); font-family:Georgia,'Times New Roman',serif; min-height:100vh; }
+.page { width:min(100% - 32px,550px); margin:0 auto; padding:22px 0 76px; }
+.card { position:relative; padding:32px 26px 30px; background:var(--white); border:1px solid var(--line); box-shadow:0 24px 90px rgba(70,43,47,.1),0 5px 18px rgba(70,43,47,.04); border-radius:3px; overflow:hidden; }
+.card::before { content:""; position:absolute; inset:9px; border:1px solid #d7bbc1; pointer-events:none; }
+.card::after { content:""; position:absolute; inset:14px; border:1px solid #f2e5e5; pointer-events:none; }
+.top { position:relative; z-index:1; text-align:center; }
+.eyebrow { display:block; color:var(--plum); font:500 11px/1.6 system-ui,sans-serif; letter-spacing:.34em; text-transform:uppercase; margin:4px 0 11px; }
+.ornament { color:var(--plum); font-size:24px; letter-spacing:.25em; line-height:1; }
+h1 { margin:10px 0 7px; font-size:clamp(33px,7.5vw,48px); line-height:1.18; font-weight:400; font-style:italic; color:var(--plum); letter-spacing:-.035em; }
+.amp { display:block; font-size:24px; margin:3px 0; font-weight:400; }
+.sub { font:500 11px/1.6 system-ui,sans-serif; letter-spacing:.28em; color:#8d5961; margin:16px 0 22px; }
+.portraits { display:flex; justify-content:center; align-items:center; gap:12px; margin:16px auto 18px; }
+.portrait { width:100px; height:115px; border:4px solid #fff; box-shadow:0 0 0 1px #d6bbc0,0 4px 18px rgba(54,32,37,.10); border-radius:58px 58px 42px 42px; object-fit:cover; object-position:center 20%; }
+.portrait:first-child { transform:rotate(-4deg); object-position:center 24%; }
+.portrait:last-child { transform:rotate(4deg); object-position:center 14%; }
+.thin-rule { display:flex; align-items:center; gap:12px; justify-content:center; margin:21px auto; color:#ad7e87; }
+.thin-rule::before,.thin-rule::after { content:""; width:80px; height:1px; background:#d6b9bd; }
+.tagline { font-size:22px; font-style:italic; line-height:1.32; margin:3px auto 13px; }
+.intro { font:400 14px/1.75 system-ui,sans-serif; color:#6d555a; max-width:350px; margin:0 auto 26px; }
+.upload-panel { position:relative; z-index:1; background:#fcf7f4; border:1px solid #ead6d9; border-radius:14px; padding:19px 16px 17px; }
+.upload-icon { width:38px; height:38px; border-radius:50%; margin:0 auto 10px; background:#f3e1e3; display:grid; place-items:center; color:var(--plum); }
+.upload-icon svg { width:21px; height:21px; }
+.upload-panel h2 { margin:0 0 5px; font:600 17px/1.35 system-ui,sans-serif; color:var(--plum); }
+.upload-panel .hint { margin:0 auto 14px; font:400 12px/1.65 system-ui,sans-serif; color:#806b6b; }
+.filepick { display:block; color:#fff; background:linear-gradient(130deg,var(--plum),var(--plum2)); padding:15px 12px; border:0; border-radius:9px; font:600 14px/1.3 system-ui,sans-serif; cursor:pointer; text-align:center; }
+.filepick:focus-within { outline:3px solid #e0bac6; }
+.filepick input { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+.files { margin:14px 0 0; padding:0; list-style:none; text-align:left; max-height:240px; overflow:auto; }
+.files li { display:flex; gap:8px; justify-content:space-between; padding:10px 2px; border-bottom:1px solid #eddddf; font:400 12px/1.4 system-ui,sans-serif; }
+.files .filename { min-width:0; word-break:break-word; flex:1; }
+.files .status { white-space:nowrap; color:#7d6469; font-size:11px; }
+.action { width:100%; display:block; cursor:pointer; margin:14px 0 2px; padding:14px 8px; border-radius:9px; border:1px solid #b7999f; color:var(--plum); background:#fff; font:700 14px/1.3 system-ui,sans-serif; }
+.action:disabled { opacity:.55; cursor:not-allowed; }
+progress { width:100%; height:9px; margin:13px 0 5px; accent-color:var(--plum); }
+#feedback { margin:10px 1px 0; min-height:22px; font:500 12px/1.5 system-ui,sans-serif; color:#72555b; }
+#feedback[data-kind=error] { color:#ae243c; }
+#feedback[data-kind=success] { color:#236b4d; }
+.micro { margin:18px auto 0; font:400 11px/1.7 system-ui,sans-serif; color:#89757a; text-align:center; }
+footer { text-align:center; margin-top:26px; color:#9b8487; font:400 12px/1.5 system-ui,sans-serif; }
+@media (prefers-reduced-motion:no-preference) { .action,.filepick { transition:filter .15s; } .action:hover,.filepick:hover { filter:brightness(1.05); } }
+@media (min-width:600px) { .page {padding-top:40px;} .card {padding:46px 45px 36px;} .portrait {width:118px;height:133px;} }
+</style>
+</head>
+<body>
+<main class="page">
+<section class="card" aria-label="Nişan fotoğraf ve video paylaşımı">
+  <header class="top">
+    <span class="eyebrow">19 ARALIK 2026 · NİŞAN HATIRASI</span>
+    <div class="portraits" aria-label="Ömer Faruk ve Sümeyye Gül'ün çocukluk fotoğrafları">
+      <img class="portrait" src="omer.webp" alt="Ömer Faruk'un çocukluk fotoğrafı" width="118" height="133">
+      <img class="portrait" src="sumeyye.webp" alt="Sümeyye Gül'ün çocukluk fotoğrafı" width="118" height="133">
+    </div>
+    <h1>Ömer Faruk <span class="amp">&amp;</span> Sümeyye Gül</h1>
+    <p class="sub">İYİ Kİ GELDİNİZ!</p>
+    <div class="thin-rule" aria-hidden="true">✧</div>
+    <p class="tagline">Bir anı da sizden kalsın…</p>
+    <p class="intro">Bu özel günde çektiğiniz fotoğraf ve videoları bizimle paylaşarak hikâyemize bir hatıra bırakabilirsiniz.</p>
+  </header>
+  <section class="upload-panel" aria-label="Dosya yükleme">
+    <div class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8a3 3 0 0 1 3-3h2l1.4-2h3.2L15 5h2a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8Z"/><circle cx="12" cy="12" r="3.4"/></svg></div>
+    <h2>Fotoğraf ve video yükle</h2>
+    <p class="hint">Telefonundan birden fazla fotoğraf veya video seçebilirsin. Dosyalar yalnızca nişan sahiplerine iletilir.</p>
+    <label class="filepick">Fotoğraf veya Video Seç <input id="pick" type="file" accept="image/*,video/*,.heic,.heif,.mov" multiple></label>
+    <ul class="files" id="files" aria-live="polite"></ul>
+    <button class="action" id="upload" disabled>Seçilenleri Yükle</button>
+    <progress id="progress" max="100" value="0" hidden aria-label="Yükleme ilerlemesi"></progress>
+    <p id="feedback" role="status" aria-live="polite">Önce dosya seçin.</p>
+    <p class="micro">Yükleme bitene kadar bu sayfayı kapatmayın. Her dosya sırayla gönderilir; diğer misafirlerin dosyaları görünmez.</p>
+  </section>
+</section>
+<footer>Ömer Faruk &amp; Sümeyye Gül · 19.12.2026</footer>
+</main>
+<script>
+'use strict';
+// Bu kod bir giriş anahtarı değildir. Yalnızca paylaşılmış yükleme isteğinin kodudur.
+const FILE_REQUEST_CODE = 'e1i7ZlJwTDtdaaX0Wkn7N0lp2iyFNEz1X';
+const UPLOAD_ENDPOINT = `https://eapi.pcloud.com/uploadtolink?code=${encodeURIComponent(FILE_REQUEST_CODE)}&nopartial=1`;
+const picker = document.getElementById('pick');
+const list = document.getElementById('files');
+const upload = document.getElementById('upload');
+const progress = document.getElementById('progress');
+const feedback = document.getElementById('feedback');
+let selected = [];
+let busy = false;
+const formatBytes = (bytes) => bytes >= 1024**3 ? (bytes / 1024**3).toFixed(2)+' GB' : (bytes / 1024**2).toFixed(1)+' MB';
+const setMessage = (message, kind='info') => {feedback.textContent=message; feedback.dataset.kind=kind;};
+function draw() {
+  list.replaceChildren();
+  selected.forEach((entry) => {
+    const li=document.createElement('li');
+    const name=document.createElement('span'); name.className='filename'; name.textContent=entry.file.name;
+    const state=document.createElement('span'); state.className='status';
+    state.textContent=(entry.status==='done'?'✓ Yüklendi':entry.status==='failed'?'Tekrar denenecek':formatBytes(entry.file.size));
+    li.append(name,state);list.append(li);
+  });
+  upload.disabled=busy || !selected.some(x=>x.status!=='done');
+  if(!selected.length) setMessage('Önce dosya seçin.');
+}
+picker.addEventListener('change', () => {
+  if(busy)return;
+  selected = Array.from(picker.files||[]).map(file=>({file,status:'pending'}));
+  progress.hidden=true;progress.value=0;draw();
+  if(selected.length) setMessage(`${selected.length} dosya seçildi · toplam ${formatBytes(selected.reduce((a,x)=>a+x.file.size,0))}`);
+});
+function sendFile(file, update) {
+  return new Promise((resolve,reject)=>{
+    const req=new XMLHttpRequest();
+    req.open('POST',UPLOAD_ENDPOINT,true);
+    req.timeout=30*60*1000;
+    req.upload.onprogress=(event)=>{if(event.lengthComputable) update(event.loaded,event.total);};
+    req.onerror=()=>reject(new Error('Bağlantı kurulamadı. Tarayıcı erişim izni (CORS) veya internet bağlantısı engelliyor olabilir.'));
+    req.ontimeout=()=>reject(new Error('İşlem zaman aşımına uğradı.'));
+    req.onload=()=>{
+      let data;
+      try {data=JSON.parse(req.responseText);} catch {reject(new Error('Sunucudan geçerli yanıt alınamadı.'));return;}
+      if(req.status>=200 && req.status<300 && data.result===0) resolve(data);
+      else reject(new Error(data.error || `Yükleme reddedildi (kod ${data.result??req.status}).`));
+    };
+    const body=new FormData();body.append('file',file,file.name);
+    req.send(body);
+  });
+}
+upload.addEventListener('click',async()=>{
+  if(busy)return;
+  busy=true;draw();picker.disabled=true;upload.disabled=true;
+  const toUpload=selected.filter(x=>x.status!=='done');
+  const totalBytes=toUpload.reduce((n,x)=>n+x.file.size,0);
+  let doneBytes=0, successes=0, errors=0;
+  progress.hidden=false;
+  for(let i=0;i<toUpload.length;i++) {
+    const entry=toUpload[i]; entry.status='sending';
+    setMessage(`${i+1}/${toUpload.length} yükleniyor: ${entry.file.name}`);
+    try {
+      await sendFile(entry.file,(loaded)=>{progress.value=totalBytes?Math.min(100,(doneBytes+loaded)/totalBytes*100):0;});
+      entry.status='done';successes++;
+    } catch(err) {
+      entry.status='failed';errors++;
+      setMessage(`Hata: ${err.message} Başarılı dosyalar korunur; başarısızları tekrar deneyebilirsin.`,'error');
+      // CORS gibi sistematik hata varsa bütün dosyaları boşuna göndermeyi denemeyelim.
+      if(/CORS|erişim izni|Bağlantı kurulamadı/i.test(err.message)) { draw(); break; }
+    }
+    doneBytes+=entry.file.size;progress.value=totalBytes?doneBytes/totalBytes*100:100;draw();
+  }
+  busy=false;picker.disabled=false;draw();
+  if(successes && !errors) setMessage(`${successes} dosya başarıyla yüklendi. İyi ki geldiniz! ♡`,'success');
+  else if(successes && errors) setMessage(`${successes} dosya yüklendi, ${errors} dosyada hata var. Tekrar deneyebilirsiniz.`,'error');
+  else setMessage('Yükleme doğrulanamadı. pCloud klasörünü kontrol edin. Gerekirse farklı bağlantı yöntemi kuracağız.','error');
+});
+</script>
+</body>
+</html>

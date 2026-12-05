@@ -154,7 +154,8 @@ async function prepareFileKey(file){
   joined.set(new Uint8Array(head),0);joined.set(new Uint8Array(tail),head.byteLength);
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',joined));
   const hex=Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
-  fileKeys.set(file,STORAGE_PREFIX+file.name+'|'+file.size+'|'+(file.lastModified||0)+'|'+hex);
+  // lastModified is left out on purpose: iPhone can give the same photo a new date on each pick.
+  fileKeys.set(file,STORAGE_PREFIX+file.name+'|'+file.size+'|'+hex);
 }
 function saved(file){
   if(pending.has(file))return pending.get(file);
@@ -169,6 +170,13 @@ function forget(file){
   pending.delete(file);
   try{localStorage.removeItem(fileKeys.get(file));}catch{}
 }
+// Remember finished files on this phone so picking the same photo again later
+// (after a refresh, or the next day) does not store a second copy.
+function finished(file){
+  const state={done:true,at:Date.now()};
+  pending.set(file,state);
+  try{localStorage.setItem(fileKeys.get(file),JSON.stringify(state));}catch{}
+}
 function message(t,tone='normal'){status.textContent=t;status.dataset.tone=tone;}
 function showProgress(value,title){const pct=Math.max(0,Math.min(100,Math.floor(value)));progressWrap.hidden=false;progressLabel.textContent=title;progressPercent.textContent=pct+'%';progressBar.style.width=pct+'%';progressBar.setAttribute('aria-valuenow',String(pct));}
 function ui(){
@@ -176,7 +184,7 @@ function ui(){
   entries.forEach((e,i)=>{
     const li=document.createElement('li');
     const name=document.createElement('span');name.className='fname';name.textContent=e.file.name;name.title=e.file.name;
-    const meta=document.createElement('span');meta.className='meta';meta.textContent=e.done?'✓ Yüklendi':e.failed?e.error:niceSize(e.file.size);
+    const meta=document.createElement('span');meta.className='meta';meta.textContent=e.done?(e.already?'✓ Daha önce yüklenmiş':'✓ Yüklendi'):e.failed?e.error:niceSize(e.file.size);
     e.meta=meta;
     li.append(name,meta);
     if(!uploading&&!e.done){const del=document.createElement('button');del.type='button';del.className='remove-file';del.textContent='×';del.setAttribute('aria-label',e.file.name+' dosyasını kaldır');del.addEventListener('click',()=>{entries.splice(i,1);ui();});li.append(del);}
@@ -293,7 +301,9 @@ async function challenge(){
   });
 }
 async function getSession(){
-  const token=await challenge();
+  let token;
+  try{token=await challenge();}
+  catch(e){e.retryable=true;throw e;}
   const result=await call('/authorize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turnstileToken:token})});
   return result.sessionToken;
 }
@@ -328,6 +338,7 @@ async function uploadFile(file,onProgress,note,guest){
   if(file.size>MAX_BYTES)throw new Error('Tek dosya 8 GB sınırını geçemez.');
   await prepareFileKey(file);
   let state=saved(file);
+  if(state?.done){onProgress(1);return 'already';}
   if(state&&(!state.key||!state.fileToken||!state.created||Date.now()-state.created>47*3600*1000||state.fileSize!==file.size)){
     forget(file);state=null;
   }
@@ -336,7 +347,7 @@ async function uploadFile(file,onProgress,note,guest){
       const check=await call('/status?key='+encodeURIComponent(state.key),{
         headers:{'X-Upload-Capability':state.fileToken}
       });
-      if(check.exists&&check.size===file.size){forget(file);onProgress(1);return;}
+      if(check.exists&&check.size===file.size){finished(file);onProgress(1);return;}
     }catch(e){
       if(e.httpStatus===403||e.httpStatus===404){forget(file);state=null;}
       // Network sorunu varsa mevcut parçalardan devam edilebilir.
@@ -356,7 +367,7 @@ async function uploadFile(file,onProgress,note,guest){
       const check=await checkedStatus(state);
       if(!(check?.exists&&check.size===file.size))throw err;
     }
-    forget(file);onProgress(1);return;
+    finished(file);onProgress(1);return;
   }
   const chunk=state.partSize||8*1024*1024;
   const totalParts=Math.ceil(file.size/chunk);
@@ -394,7 +405,7 @@ async function uploadFile(file,onProgress,note,guest){
   if(failure){
     if(failure.httpStatus===410){
       const check=await checkedStatus(state);
-      if(check?.exists&&check.size===file.size){forget(file);onProgress(1);return;}
+      if(check?.exists&&check.size===file.size){finished(file);onProgress(1);return;}
       if(check?.exists===false){forget(file);failure.retryable=true;}
     }
     throw failure;
@@ -410,7 +421,7 @@ async function uploadFile(file,onProgress,note,guest){
       throw err;
     }
   }
-  forget(file);onProgress(1);
+  finished(file);onProgress(1);
 }
 button.addEventListener('click',async()=>{
   if(uploading)return;
@@ -430,7 +441,11 @@ button.addEventListener('click',async()=>{
     let sum=confirmed;for(const [ent,p] of inflight)sum+=p*ent.file.size;
     showProgress(sum/total*100,title+' · '+done+'/'+entries.length+' dosya');
   };
-  let batch=remaining;
+  // Photos first, videos last; only one big video at a time per phone so the
+  // connection is not split between several large uploads.
+  let batch=[...remaining].sort((a,b)=>a.file.size-b.file.size);
+  let bigChain=Promise.resolve();
+  const bigTurn=()=>{let release;const mine=new Promise(r=>{release=r;});const prev=bigChain;bigChain=prev.then(()=>mine);return prev.then(()=>release);};
   const delays=[10000,30000,60000];
   for(let round=0;batch.length;round++){
     if(round){
@@ -449,11 +464,13 @@ button.addEventListener('click',async()=>{
         const f=ent.file;
         ent.failed=false;ent.error='';
         ent.meta.textContent=round?'Tekrar deneniyor…':'Yükleniyor…';
+        let release=null;
+        if(f.size>8*1024*1024){ent.meta.textContent='Sırada bekliyor';release=await bigTurn();ent.meta.textContent=round?'Tekrar deneniyor…':'Yükleniyor…';}
         inflight.set(ent,0);redraw();
         try{
-          await uploadFile(f,p=>{inflight.set(ent,p);redraw();},t=>{ent.meta.textContent=t;},guest);
-          ent.done=true;done++;confirmed+=f.size;
-          ent.meta.textContent='✓ Yüklendi';
+          const result=await uploadFile(f,p=>{inflight.set(ent,p);redraw();},t=>{ent.meta.textContent=t;},guest);
+          ent.done=true;ent.already=result==='already';done++;confirmed+=f.size;
+          ent.meta.textContent=result==='already'?'✓ Daha önce yüklenmiş':'✓ Yüklendi';
         }catch(err){
           ent.error=err.message||'Dosya gönderilemedi.';
           if((err.retryable||err.name==='NotReadableError')&&round<delays.length){
@@ -463,7 +480,7 @@ button.addEventListener('click',async()=>{
             ent.failed=true;
             ent.meta.textContent=ent.error;
           }
-        }finally{inflight.delete(ent);redraw();}
+        }finally{inflight.delete(ent);release?.();redraw();}
       }
     }
     await Promise.all(Array.from({length:Math.min(FILE_CONCURRENCY,batch.length)},lane));

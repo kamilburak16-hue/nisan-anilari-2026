@@ -65,7 +65,13 @@
     @keyframes loadingstripe{from{background-position:0 0}to{background-position:52px 0}}
     #status{min-height:20px;font-size:12px;line-height:1.65;color:#74646c;margin:12px 1px 0;overflow-wrap:anywhere}
     #status[data-tone="error"]{color:var(--error)}#status[data-tone="success"]{color:var(--ok)}
-    #verify-box[hidden]{display:none!important}
+    #verify-box[hidden],#keep-open[hidden]{display:none!important}
+    .guest-label{display:block;font-size:12px;font-weight:700;color:#5a3542;margin:0 1px 6px}
+    .guest-label span{font-weight:500;color:#9b858c}
+    .guest-input{display:block;width:100%;min-height:46px;margin:0 0 13px;padding:10px 13px;border:1px solid #dcc4cc;border-radius:11px;background:#fff;color:var(--ink);font:inherit;font-size:16px}
+    .guest-input:focus{outline:3px solid #e4c5cf;border-color:#a8687e}
+    .guest-input:disabled{opacity:.6}
+    .keep-open{margin:10px 0 0;padding:9px 11px;border-radius:9px;background:#fbf1e6;color:#7a5427;font-size:12px;line-height:1.5;text-align:center;font-weight:650}
     #verify-box{margin:12px 0 0;padding:12px 9px;background:#fdf8f7;border:1px solid #e5d5d0;border-radius:10px;text-align:center}
     #verify-box p{font-size:12px;margin:0 0 10px;color:#6f5160}
     .note{display:flex;align-items:flex-start;gap:9px;color:#96848b;margin-top:16px;font-size:11px;line-height:1.65}
@@ -99,6 +105,8 @@
           <p class="lead">Bu güzel günümüzü sizin gözünüzden de hatırlamak istiyoruz. Çektiğiniz fotoğraf ve videolarla anılarımıza bir parça ekleyin.</p>
         </header>
         <section class="upload-card" aria-label="Fotoğraf ve video yükleme bölümü">
+          <label class="guest-label" for="guest-name">Adınız <span>(isteğe bağlı)</span></label>
+          <input id="guest-name" class="guest-input" type="text" maxlength="60" autocomplete="name" enterkeyhint="done" placeholder="Örn. Ayşe Yılmaz">
           <input id="file-input" type="file" accept="image/*,video/*,.heic,.heif,.mov" multiple aria-label="Fotoğraf veya video seç">
           <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-controls="file-input" aria-label="Fotoğraf ve video seçmek için dokun">
             <svg width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg>
@@ -111,7 +119,8 @@
           <div id="verify-box" hidden><p>Güvenli yükleme doğrulaması</p><div id="turnstile-target"></div></div>
           <div id="progress-wrap" hidden><div class="progress-line"><span id="progress-label">Yükleniyor…</span><strong id="progress-percent">0%</strong></div><div class="progress-track"><div id="progress-bar" role="progressbar" aria-label="Yükleme durumu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div></div>
           <p id="status" aria-live="polite" role="status">Fotoğraf seçerek başlayabilirsiniz.</p>
-          
+          <p id="keep-open" class="keep-open" hidden>Yükleme bitene kadar bu sayfayı açık tutun, ekranı kilitlemeyin.</p>
+          <p class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Dosyalarınız yalnızca bize ulaşır, başkaları göremez. Nişandan sonra evden de yükleyebilirsiniz.</span></p>
         </section>
         <p class="bottom">Bu anıların bir parçası olduğunuz için teşekkür ederiz ♡</p>
       </article>
@@ -122,28 +131,30 @@
 'use strict';
 const API = 'https://nisan-fotograf-yukleme.kamilburak16.workers.dev';
 const $ = id => document.getElementById(id);
-const picker=$('file-input'),zone=$('dropzone'),ul=$('file-list'),summary=$('file-summary'),count=$('count'),size=$('total-size'),button=$('upload-button'),label=$('upload-label'),status=$('status'),progressWrap=$('progress-wrap'),progressLabel=$('progress-label'),progressPercent=$('progress-percent'),progressBar=$('progress-bar');
+const picker=$('file-input'),zone=$('dropzone'),ul=$('file-list'),summary=$('file-summary'),count=$('count'),size=$('total-size'),button=$('upload-button'),label=$('upload-label'),status=$('status'),progressWrap=$('progress-wrap'),progressLabel=$('progress-label'),progressPercent=$('progress-percent'),progressBar=$('progress-bar'),guestInput=$('guest-name'),keepOpen=$('keep-open');
 const MAX_BYTES=8*1024**3;
-const STORAGE_PREFIX='omer-sumeyye-r2-upload-v4:';
-const HASH_CHUNK=8*1024**2;
+const STORAGE_PREFIX='omer-sumeyye-r2-upload-v5:';
+const GUEST_KEY='omer-sumeyye-misafir-adi';
+const SAMPLE=1024*1024;
+const FILE_CONCURRENCY=3;
+const PART_CONCURRENCY=2;
 const fileKeys=new WeakMap();
 const pending=new WeakMap();
 let entries=[],uploading=false;
 const niceSize=n=>n<1024*1024?Math.max(1,Math.round(n/1024))+' KB':n<1024**3?(n/1024**2).toFixed(1)+' MB':(n/1024**3).toFixed(2)+' GB';
+try{guestInput.value=localStorage.getItem(GUEST_KEY)||'';}catch{}
+guestInput.addEventListener('change',()=>{try{localStorage.setItem(GUEST_KEY,guestInput.value.trim());}catch{}});
+// Resume key: name, size, date and a fingerprint of the first and last 1 MB.
+// Reading only 2 MB keeps big videos from waiting minutes before the upload starts.
 async function prepareFileKey(file){
   if(fileKeys.has(file))return;
-  const parts=Math.ceil(file.size/HASH_CHUNK);
-  const digests=new Uint8Array(parts*32);
-  for(let i=0;i<parts;i++){
-    const offset=i*HASH_CHUNK;
-    if(parts>1)message(file.name+' hazırlanıyor · '+(i+1)+'/'+parts);
-    const bytes=await file.slice(offset,offset+HASH_CHUNK).arrayBuffer();
-    const digest=await crypto.subtle.digest('SHA-256',bytes);
-    digests.set(new Uint8Array(digest),i*32);
-  }
-  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',digests));
+  const head=await file.slice(0,SAMPLE).arrayBuffer();
+  const tail=file.size>SAMPLE?await file.slice(Math.max(SAMPLE,file.size-SAMPLE)).arrayBuffer():new ArrayBuffer(0);
+  const joined=new Uint8Array(head.byteLength+tail.byteLength);
+  joined.set(new Uint8Array(head),0);joined.set(new Uint8Array(tail),head.byteLength);
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',joined));
   const hex=Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
-  fileKeys.set(file,STORAGE_PREFIX+file.name+'|'+file.size+'|'+hex);
+  fileKeys.set(file,STORAGE_PREFIX+file.name+'|'+file.size+'|'+(file.lastModified||0)+'|'+hex);
 }
 function saved(file){
   if(pending.has(file))return pending.get(file);
@@ -159,7 +170,7 @@ function forget(file){
   try{localStorage.removeItem(fileKeys.get(file));}catch{}
 }
 function message(t,tone='normal'){status.textContent=t;status.dataset.tone=tone;}
-function showProgress(value,title){const pct=Math.max(0,Math.min(100,Math.round(value)));progressWrap.hidden=false;progressLabel.textContent=title;progressPercent.textContent=pct+'%';progressBar.style.width=pct+'%';progressBar.setAttribute('aria-valuenow',String(pct));}
+function showProgress(value,title){const pct=Math.max(0,Math.min(100,Math.floor(value)));progressWrap.hidden=false;progressLabel.textContent=title;progressPercent.textContent=pct+'%';progressBar.style.width=pct+'%';progressBar.setAttribute('aria-valuenow',String(pct));}
 function ui(){
   ul.replaceChildren();
   entries.forEach((e,i)=>{
@@ -178,6 +189,8 @@ function ui(){
   button.disabled=uploading||!entries.some(x=>!x.done);
   label.textContent=uploading?'Gönderiliyor…':entries.some(x=>x.done)?'Kalanları Yükle':'Seçilenleri Yükle';
   zone.style.opacity=uploading?'.55':'1';
+  guestInput.disabled=uploading;
+  keepOpen.hidden=!uploading;
 }
 function selectFiles(files){
   if(uploading)return;
@@ -197,6 +210,14 @@ zone.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!uploadin
 picker.addEventListener('change',()=>selectFiles(picker.files));
 ['dragenter','dragover'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();if(!uploading)zone.classList.add('dragover');}));
 ['dragleave','drop'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();zone.classList.remove('dragover');if(t==='drop')selectFiles(e.dataTransfer.files);}));
+// Keep the phone screen on while uploading (iOS 16.4+, Android Chrome). Silently ignored elsewhere.
+let wakeLock=null;
+async function holdScreen(){
+  if(!uploading||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;
+  try{if(!wakeLock||wakeLock.released)wakeLock=await navigator.wakeLock.request('screen');}catch{}
+}
+function releaseScreen(){try{wakeLock?.release();}catch{}wakeLock=null;}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')holdScreen();});
 async function call(path, opts={}){
   let res,data;
   const controller=new AbortController();
@@ -212,10 +233,11 @@ async function call(path, opts={}){
   if(!res.ok||!data?.ok){
     const stage=path.split('?')[0];
     const labels={'/start':'Başlatma','/finish':'Tamamlama','/part':'Video parçası','/single':'Dosya gönderimi','/authorize':'Doğrulama'};
-    const err=new Error((labels[stage]||'Bağlantı')+' (HTTP '+res.status+'): '+(data?.error||'Sunucudan geçerli yanıt alınamadı.'));
-    err.retryable=res.status===408||res.status===429||res.status>=500||(res.ok&&!data);
+    const err=new Error(data?.code==='LIMIT'||data?.code==='PAUSED'||data?.code==='UNSUPPORTED'?data.error:
+      (labels[stage]||'Bağlantı')+' (HTTP '+res.status+'): '+(data?.error||'Sunucudan geçerli yanıt alınamadı.'));
     err.httpStatus=res.status;
     err.code=data?.code;
+    err.retryable=!['LIMIT','PAUSED','UNSUPPORTED'].includes(err.code)&&(res.status===408||res.status===429||res.status>=500||(res.ok&&!data));
     throw err;
   }
   return data;
@@ -275,12 +297,33 @@ async function getSession(){
   const result=await call('/authorize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turnstileToken:token})});
   return result.sessionToken;
 }
+// One shared session for all parallel uploads; only one Turnstile check runs at a time.
+let sessionPromise=null;
+function session(stale){
+  if(!sessionPromise||stale){
+    const current=sessionPromise;
+    if(stale&&current&&current!==stale)return current;
+    sessionPromise=getSession();
+    sessionPromise.catch(()=>{sessionPromise=null;});
+  }
+  return sessionPromise;
+}
+async function startFile(file,guest){
+  const body=JSON.stringify({name:file.name,size:file.size,type:file.type||'',guest});
+  const used=session();
+  const opts=token=>({method:'POST',headers:{'Content-Type':'application/json','X-Upload-Session':token},body});
+  try{return await call('/start',opts(await used));}
+  catch(e){
+    if(e.code!=='SESSION_EXPIRED')throw e;
+    return call('/start',opts(await session(used)));
+  }
+}
 async function checkedStatus(state){
   try{return await call('/status?key='+encodeURIComponent(state.key),{
     headers:{'X-Upload-Capability':state.fileToken}
   });}catch{return null;}
 }
-async function uploadFile(file,onProgress,sessionForUpload){
+async function uploadFile(file,onProgress,note,guest){
   if(!file.size)throw new Error('Boş dosya yüklenemez.');
   if(file.size>MAX_BYTES)throw new Error('Tek dosya 8 GB sınırını geçemez.');
   await prepareFileKey(file);
@@ -300,7 +343,7 @@ async function uploadFile(file,onProgress,sessionForUpload){
     }
   }
   if(!state){
-    const start=await sessionForUpload(file);
+    const start=await retry(()=>startFile(file,guest));
     state={key:start.key,fileToken:start.fileToken,uploadId:start.uploadId||null,multipart:!!start.multipart,
       partSize:start.partSize,parts:{},created:Date.now(),fileSize:file.size};
     persist(file,state);
@@ -326,7 +369,7 @@ async function uploadFile(file,onProgress,sessionForUpload){
   let next=0, failure;
   function progress(){
     onProgress(.98*acknowledged/file.size);
-    message(file.name+' · '+Object.keys(state.parts).length+'/'+totalParts+' parça kaydedildi');
+    note('%'+Math.floor(98*acknowledged/file.size)+' · '+Object.keys(state.parts).length+'/'+totalParts+' parça');
   }
   progress();
   async function sendParts(){
@@ -347,7 +390,7 @@ async function uploadFile(file,onProgress,sessionForUpload){
       }
     }
   }
-  await Promise.all([sendParts(),sendParts()]);
+  await Promise.all(Array.from({length:PART_CONCURRENCY},sendParts));
   if(failure){
     if(failure.httpStatus===410){
       const check=await checkedStatus(state);
@@ -356,6 +399,7 @@ async function uploadFile(file,onProgress,sessionForUpload){
     }
     throw failure;
   }
+  note('Tamamlanıyor…');
   const parts=Array.from({length:totalParts},(_,i)=>state.parts[i+1]);
   try{await retry(()=>call('/finish',{method:'POST',headers:{'Content-Type':'application/json',...capHeader},
     body:JSON.stringify({key:state.key,uploadId:state.uploadId,parts,size:file.size})
@@ -372,25 +416,20 @@ button.addEventListener('click',async()=>{
   if(uploading)return;
   const remaining=entries.filter(e=>!e.done);
   if(!remaining.length)return;
-  uploading=true;picker.disabled=true;ui();
-  let sessionToken;
-  async function startFile(file){
-    if(!sessionToken)sessionToken=await getSession();
-    const opts={method:'POST',headers:{'Content-Type':'application/json','X-Upload-Session':sessionToken},
-      body:JSON.stringify({name:file.name,size:file.size,type:file.type||''})};
-    try{return await call('/start',opts);}
-    catch(e){
-      if(e.code!=='SESSION_EXPIRED')throw e;
-      sessionToken=await getSession();
-      opts.headers['X-Upload-Session']=sessionToken;
-      return call('/start',opts);
-    }
-  }
-  try{sessionToken=await getSession();}
-  catch(e){uploading=false;picker.disabled=false;ui();message(e.message||'Lütfen tekrar deneyin.','error');return;}
+  const guest=guestInput.value.trim().slice(0,60);
+  try{localStorage.setItem(GUEST_KEY,guest);}catch{}
+  uploading=true;picker.disabled=true;ui();holdScreen();
+  try{await session();}
+  catch(e){uploading=false;picker.disabled=false;releaseScreen();ui();message(e.message||'Lütfen tekrar deneyin.','error');return;}
   const total=entries.reduce((n,e)=>n+e.file.size,0)||1;
   let confirmed=entries.reduce((n,e)=>n+(e.done?e.file.size:0),0);
   let done=entries.length-remaining.length;
+  const inflight=new Map();
+  let title='Yükleniyor';
+  const redraw=()=>{
+    let sum=confirmed;for(const [ent,p] of inflight)sum+=p*ent.file.size;
+    showProgress(sum/total*100,title+' · '+done+'/'+entries.length+' dosya');
+  };
   let batch=remaining;
   const delays=[10000,30000,60000];
   for(let round=0;batch.length;round++){
@@ -398,39 +437,42 @@ button.addEventListener('click',async()=>{
       const delay=delays[round-1];
       message(batch.length+' dosya '+delay/1000+' saniye sonra otomatik tekrar denenecek. Sayfayı açık tutun.');
       await new Promise(resolve=>setTimeout(resolve,delay));
+      holdScreen();
     }
+    title=round?'Otomatik deneme '+round+'/'+delays.length:'Yükleniyor';
+    message(title+' · lütfen sayfayı kapatmayın.');
     const next=[];
-    for(const ent of batch){
-      const f=ent.file;
-      ent.failed=false;
-      ent.error='';
-      const detail=round?'Otomatik deneme '+round+'/'+delays.length:'Yükleniyor';
-      ent.meta.textContent=detail;
-      message(detail+' · '+f.name);
-      try{
-        await uploadFile(f,p=>showProgress((confirmed+p*f.size)/total*100,detail+' · '+f.name),startFile);
-        ent.done=true;
-        done++;
-        confirmed+=f.size;
-        ent.meta.textContent='✓ Yüklendi';
-      }catch(err){
-        ent.error=err.message||'Dosya gönderilemedi.';
-        if((err.retryable||err.name==='NotReadableError')&&round<delays.length){
-          next.push(ent);
-          ent.meta.textContent='Otomatik tekrar bekliyor';
-        }else{
-          ent.failed=true;
-          ent.meta.textContent=ent.error;
-        }
+    let cursor=0;
+    async function lane(){
+      while(cursor<batch.length){
+        const ent=batch[cursor++];
+        const f=ent.file;
+        ent.failed=false;ent.error='';
+        ent.meta.textContent=round?'Tekrar deneniyor…':'Yükleniyor…';
+        inflight.set(ent,0);redraw();
+        try{
+          await uploadFile(f,p=>{inflight.set(ent,p);redraw();},t=>{ent.meta.textContent=t;},guest);
+          ent.done=true;done++;confirmed+=f.size;
+          ent.meta.textContent='✓ Yüklendi';
+        }catch(err){
+          ent.error=err.message||'Dosya gönderilemedi.';
+          if((err.retryable||err.name==='NotReadableError')&&round<delays.length){
+            next.push(ent);
+            ent.meta.textContent='Otomatik tekrar bekliyor';
+          }else{
+            ent.failed=true;
+            ent.meta.textContent=ent.error;
+          }
+        }finally{inflight.delete(ent);redraw();}
       }
-      showProgress(confirmed/total*100,done+' dosya tamamlandı');
     }
+    await Promise.all(Array.from({length:Math.min(FILE_CONCURRENCY,batch.length)},lane));
     batch=next;
   }
-  uploading=false;picker.disabled=false;ui();
+  uploading=false;picker.disabled=false;releaseScreen();ui();
   const bad=entries.length-done;
-  if(!bad){showProgress(100,'Tamamlandı');message(done+' dosya başarıyla yüklendi. Teşekkür ederiz! ♡','success');}
-  else message(done+' dosya yüklendi. '+bad+' dosya tamamlanamadı. Ayrıntılar dosya adlarının yanında.','error');
+  if(!bad){showProgress(100,'Tamamlandı · '+done+' dosya');message(done+' dosya başarıyla yüklendi. Teşekkür ederiz! ♡ Dilerseniz başka dosyalar da seçebilirsiniz.','success');}
+  else message(done+' dosya yüklendi. '+bad+' dosya tamamlanamadı. "Kalanları Yükle" ile tekrar deneyebilirsiniz; ayrıntılar dosya adlarının yanında.','error');
 });
 window.addEventListener('beforeunload',e=>{if(uploading){e.preventDefault();e.returnValue='';}});
 ui();
